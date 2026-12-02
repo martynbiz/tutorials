@@ -527,6 +527,8 @@ Now `tool/ToolRegistry.java`, which collects every `Tool` bean:
 package com.example.jobagent.tool;
 
 import com.example.jobagent.llm.ToolSpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -538,6 +540,8 @@ import java.util.Optional;
 /** Every {@link Tool} bean in the application, found automatically by Spring. */
 @Component
 public class ToolRegistry {
+
+    private static final Logger log = LoggerFactory.getLogger(ToolRegistry.class);
 
     private final Map<String, Tool<?>> tools = new LinkedHashMap<>();
     private final List<ToolSpec> specs;
@@ -552,6 +556,9 @@ public class ToolRegistry {
         this.specs = tools.stream()
                 .map(t -> new ToolSpec(t.name(), t.description(), jsonMapper.readTree(t.parametersSchema())))
                 .toList();
+
+        // Shows at start-up which tools the model will be offered: a new @Component Tool should appear here
+        log.info("Registered {} tools: {}", this.tools.size(), String.join(", ", this.tools.keySet()));
     }
 
     public Optional<Tool<?>> find(String name) {
@@ -572,6 +579,7 @@ public class ToolRegistry {
 - **`List<Tool<?>> tools`** in the constructor: Spring injects every bean that implements `Tool`. Adding a tool to the agent means writing one `@Component` class. Nothing else changes.
 - **Duplicate names stop the app.** The model calls tools by name, so two tools with the same name would make one of them unreachable, silently.
 - **Schemas are parsed at start-up.** A missing quote in a text block would otherwise surface as an error halfway through someone's conversation. Now the app refuses to start, and `JobSearchAgentApplicationTests` (which starts the whole app) catches it too.
+- **It logs what it found.** At start-up you'll see `Registered 1 tools: search_jobs`. The line comes after the duplicate check and the schema parsing, so it only appears once the registry is valid. When you add a tool, restart the app and its name appears in this line.
 
 **Test it.** `src/test/java/com/example/jobagent/tool/ToolRegistryTest.java`:
 
@@ -1425,8 +1433,14 @@ final class Evals {
     static void mostOf(String behaviour, BooleanSupplier attempt) {
         int passed = 0;
         for (int i = 0; i < RUNS; i++) {
-            if (attempt.getAsBoolean()) {
-                passed++;
+            // A real model can time out or drop the connection. That's one failed run,
+            // not a reason to throw away the others.
+            try {
+                if (attempt.getAsBoolean()) {
+                    passed++;
+                }
+            } catch (RuntimeException e) {
+                System.out.printf("EVAL   run %d failed: %s: %s%n", i + 1, e.getClass().getSimpleName(), e.getMessage());
             }
         }
         System.out.printf("EVAL %-60s %d/%d%n", behaviour, passed, RUNS);
@@ -1435,7 +1449,8 @@ final class Evals {
 }
 ```
 
-It prints the score whether it passes or fails. A drop from 5/5 to 4/5 still passes, but it's worth noticing.
+- **It prints the score whether it passes or fails.** A drop from 5/5 to 4/5 still passes, but it's worth noticing.
+- **A run that throws counts as a failed run.** A real model can be slower than the timeout, or the connection can drop. `RestClient` reports both as a `ResourceAccessException`, which is a `RuntimeException`. Without the `try`/`catch`, one slow run would end the whole eval with a stack trace and throw away the other four results. With it, you get a score and a line saying which run failed and why. It's the same idea as `ToolExecutor`'s `catch (RuntimeException e)`: turn a failure into something you can read and carry on. If Ollama isn't running at all, every run fails, and you see 0/5 with the reason printed five times.
 
 Then the evals, `src/test/java/com/example/jobagent/eval/AgentEvalTest.java`:
 
@@ -1511,9 +1526,12 @@ llm:
   base-url: ${EVAL_LLM_BASE_URL:http://localhost:11434/v1}
   api-key: ${EVAL_LLM_API_KEY:ollama}
   model: ${EVAL_LLM_MODEL:qwen3:8b}
+  timeout: ${EVAL_LLM_TIMEOUT:5m}
 ```
 
 Each value can be overridden with an environment variable, so you can run the same evals against a different model, or OpenAI, without editing anything. Guide 06 does exactly that to compare them.
+
+The `timeout` is longer than the 120s from guide 01. That suits someone waiting at the console, but an eval's second model call carries every search result back to the model, and on a CPU that can take more than two minutes. A slow answer is not a wrong answer, so the evals wait longer.
 
 Finally, the switch that keeps evals out of the normal build. Your `pom.xml` already has it, in `<properties>`, from guide 01:
 
@@ -1536,6 +1554,8 @@ Surefire reads the `excludedGroups` property and skips any test tagged `eval`. U
 EVAL calls search_jobs for 'find me Java jobs'                        5/5
 EVAL only calls tools that exist                                      4/5
 ```
+
+If you see `EVAL   run 3 failed: ResourceAccessException: I/O error on POST request ... Request cancelled`, the model took longer than `EVAL_LLM_TIMEOUT` to answer. Raise it for that terminal, for example `$env:EVAL_LLM_TIMEOUT="10m"` in PowerShell or `export EVAL_LLM_TIMEOUT=10m` in bash, and run the evals again.
 
 Your scores will vary. The second eval asks the agent to "tell me about the best one", which needs `get_job_details`. Until you've written it in Exercise 1, the model has every reason to call a tool that doesn't exist, so that eval may well fail. If it does, that's a useful first result: the eval is catching exactly the behaviour it's meant to.
 
@@ -1623,11 +1643,24 @@ public class GetJobDetailsTool implements Tool<GetJobDetailsTool.Arguments> {
 }
 ```
 
-Because it's a `@Component` implementing `Tool`, the registry finds it and the model is offered it on the next start. Nothing else changes. That's the extension point working.
+Because it's a `@Component` implementing `Tool`, the registry finds it and the model is offered it on the next start. Nothing else changes. That's the extension point working. Restart the app and the start-up log shows it: `Registered 2 tools: search_jobs, get_job_details`.
 
 The unknown-id message reaches the model as `{"error": "get_job_details failed: No job with id 99. Use an id from search_jobs."}`. Small models sometimes guess ids, and "use an id from search_jobs" tells it how to recover.
 
 Notice that this tool *doesn't* apply the hard filters. The model only gets ids from `search_jobs`, which already filtered them. A model could still guess an id it never saw, which is one reason guide 04 doesn't let the model act on a job without asking you.
+
+Ask for Java jobs in Glasgow again and you'll probably see the agent read every advert it found:
+
+```
+Step 1: model called search_jobs {"keywords":"java","location":"Glasgow"}
+Step 2: model called get_job_details {"jobId": 1}
+Step 2: model called get_job_details {"jobId": 3}
+Step 2: model called get_job_details {"jobId": 6}
+```
+
+That's expected. The system prompt asks it to explain why each job fits or doesn't, and a 200-character snippet isn't enough to judge that. `search_jobs`'s description tells it where the whole advert is, and nothing tells it to stop at the summaries. All the calls are logged as step 2 because the model asked for them in a single reply, the "several tool calls side by side" case from step 6. So reading five adverts costs one extra model call, not five.
+
+The real cost is size. Every full advert stays in the conversation, so the next model call, and every later turn, sends a much longer prompt. On a CPU you'll notice. Guide 05 deals with that by shrinking old `get_job_details` results with `compactForHistory`. If you'd rather the agent answered from the summaries, change the tool's description, for example "Only call this when the user asks about a specific job". The answers about why a job fits will be shallower, because they come from snippets.
 
 </details>
 

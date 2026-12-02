@@ -188,9 +188,10 @@ spring.ai.openai:
   base-url: ${EVAL_LLM_BASE_URL:http://localhost:11434/v1}
   api-key: ${EVAL_LLM_API_KEY:ollama}
   chat.model: ${EVAL_LLM_MODEL:qwen3:8b}
+  timeout: ${EVAL_LLM_TIMEOUT:5m}
 ```
 
-YAML lets you write `spring.ai.openai:` as one key; Spring Boot treats it exactly like three nested levels.
+YAML lets you write `spring.ai.openai:` as one key; Spring Boot treats it exactly like three nested levels. The `timeout` line keeps the longer eval timeout from guide 02, now as `spring.ai.openai.timeout`.
 
 Now delete the code these properties replace:
 
