@@ -57,8 +57,8 @@ Do them in order. Each one ends at a working checkpoint with every test passing,
 | # | Guide | Agent concepts | Java / Spring |
 |---|---|---|---|
 | 01 | [Talking to an LLM](01-talking-to-an-llm.md) | Chat models, messages and roles, tokens, context windows, temperature, local vs hosted models | `RestClient`, a sealed `Message` type, `@ConfigurationProperties` from your own YAML file, WireMock |
-| 02 | [Tools and the agent loop](02-tools-and-the-agent-loop.md) | Tool calling, JSON Schema, the agent loop, coping with a small model's bad calls, behavioural evals | A `Tool<A>` interface found by Spring, Bean Validation on model output, a scripted fake model, JUnit tags |
-| 03 | [Real job sources](03-real-job-sources.md) | Deterministic work belongs in code, not in the model | The Adzuna API, deduplication, JPA + Flyway, `@Order`, WireMock body files, RSS parsing (and XXE) |
+| 02 | [Tools, the agent loop and a first source](02-tools-and-the-agent-loop.md) | Tool calling, JSON Schema, the agent loop, hard filters in code, coping with a small model's bad calls, behavioural evals | An Adzuna API client built test-first against WireMock, then run live; a `Tool<A>` interface found by Spring, Bean Validation on model output, Mockito, a scripted fake model, JUnit tags |
+| 03 | [Remembering jobs, and a second source](03-real-job-sources.md) | Deterministic work belongs in code, not in the model | JPA + Flyway, deduplication, `@Order`, `@DataJpaTest`, RSS parsing (and XXE), a Reed.co.uk source as an exercise |
 | 04 | [Human in the loop](04-human-in-the-loop.md) | AUTO / CONFIRM / NEVER, fail-safe defaults, approve / edit / reject, prompt injection | A policy-aware executor, a console approval gate, `sealed` decisions |
 | 05 | [The approval queue, chat UI and scheduling](05-approval-queue-chat-ui-and-scheduling.md) | Asynchronous approval, stale approvals, conversation memory and sliding windows | Application events, Server-Sent Events, virtual threads, `ProblemDetail`, `@Scheduled`, `@TestBean` |
 | 06 | [Refactoring to Spring AI](06-refactoring-to-spring-ai.md) | What a framework should and shouldn't decide for you | Spring AI `ChatModel`, generated schemas with `@ToolParam`, testing the real wiring |
@@ -102,7 +102,8 @@ You'll also need:
 
 - **IntelliJ IDEA** (the free edition is enough). Every guide shows the IntelliJ way first and a terminal alternative second.
 - **Ollama** ([ollama.com](https://ollama.com)), installed in guide 01, or an **OpenAI API key** if your machine can't run an 8B model.
-- Optionally, a free **Adzuna** API key ([developer.adzuna.com](https://developer.adzuna.com)) for real job adverts in guide 03. Everything works without one, using sample jobs.
+- A free **Adzuna** API key ([developer.adzuna.com](https://developer.adzuna.com)), first needed for the live run near the end of guide 02. Until then, and in every test, WireMock plays Adzuna, so you can build and test without one. Without a key the app still runs, but searches find nothing.
+- Optionally, a free **Reed.co.uk** API key ([reed.co.uk/developers](https://www.reed.co.uk/developers)), for guide 03's exercise.
 
 ---
 
@@ -125,7 +126,7 @@ tutorials/
 | Your profile | `profile.yml` and `profile.md` in the project folder, **git-ignored** |
 | Chat page | `http://localhost:8080`, from guide 05 |
 | H2 console | `http://localhost:8080/h2-console` (JDBC URL `jdbc:h2:file:./data/jobagent`, user `sa`, no password), from guide 03 |
-| Tests | `./mvnw test` (95 by the end of the appendix, none of which needs a real model) |
+| Tests | `./mvnw test` (104 by the end of the appendix, if you do every exercise; none of them needs a real model or a job-site key) |
 | Evals | `./mvnw test -Dgroups=eval -DexcludedGroups=none` (needs Ollama or OpenAI running) |
 
 The finished package layout:
@@ -137,8 +138,8 @@ com.example.jobagent
 ├── agent/         AgentLoop, SystemPrompt, ChatService
 ├── tool/          Tool, ToolPolicy, ToolRegistry, ToolExecutor, and one class per tool
 ├── approval/      ApprovalGate, Decision, PendingAction, PendingActionService, QueueApprovalGate
-├── job/           Job, JobPosting, Salary, JobSearchService, DedupeKey, HardFilters
-├── source/        JobSource, FixtureJobSource, adzuna/, rss/
+├── job/           Job, JobRepository, JobPosting, JobQuery, Salary, JobSearchService, DedupeKey, HardFilters
+├── source/        JobSource, adzuna/, rss/, reed/ (guide 03's exercise)
 ├── tracking/      TrackedJob, TrackingStatus
 ├── conversation/  Conversation, StoredMessage, ConversationService
 ├── event/         AgentEvent
@@ -196,7 +197,7 @@ Boxes marked **In other frameworks** compare what you're building with how other
 
 - **Applying for jobs or contacting anyone.** Permanently. The agent drafts; you send.
 - **Logins and multiple users.** The app has no authentication, so run it on your own machine only, never on a public server.
-- **Scraping job sites.** Sites like Indeed don't offer a public API for new developers, and scraping them is against their terms. The guides use Adzuna's API, a sample file, and an RSS feed instead.
+- **Scraping job sites.** Sites like Indeed don't offer a public API for new developers, and scraping them is against their terms. The guides use Adzuna's API, a jobs.ac.uk RSS feed and, as an exercise, Reed's API instead.
 - **The agent changing your preferences.** You edit `profile.yml` and `profile.md` yourself. Guide 04 explains why an agent shouldn't quietly rewrite its own goals.
 - **A front-end framework.** The chat page is one HTML file, one script and one stylesheet, given to you ready-made in guide 05.
 

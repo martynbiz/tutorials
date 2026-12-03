@@ -421,7 +421,7 @@ cannot be cast to class org.springframework.ai.openai.OpenAiChatOptions
 
 The mock only knows what you told it about `ChatModel`. The real `OpenAiChatModel` has rules the mock doesn't (here: "only my own options class"). **A mock tests your code against your beliefs about a library. Only the real library tests your beliefs.**
 
-You already know how to test a real HTTP client without a real server: WireMock, from guide 03. This time the client under test is Spring AI's, configured by your properties, so it's a `@SpringBootTest`. Create `src/test/java/com/example/jobagent/llm/SpringAiWireTest.java`:
+You already know how to test a real HTTP client without a real server: WireMock, from guide 02. This time the client under test is Spring AI's, configured by your properties, so it's a `@SpringBootTest`. Create `src/test/java/com/example/jobagent/llm/SpringAiWireTest.java`:
 
 ```java
 package com.example.jobagent.llm;
@@ -502,8 +502,8 @@ class SpringAiWireTest {
 }
 ```
 
-- **`@RegisterExtension` with `dynamicPort()`** starts WireMock on a free port before the test class runs. In guide 03 you passed the WireMock URL to your own Adzuna client by hand. Here Spring AI builds its client from properties, so the URL has to get into the Spring configuration.
-- **`@DynamicPropertySource`** does that. It adds properties whose values are only known at runtime (WireMock's port) before the application context starts, and they win over `application-test.yml`. The test also sets its own key and model name, so it can check they arrive.
+- **`@RegisterExtension` with `dynamicPort()`** starts WireMock on a free port before the test class runs. In guide 02's `AdzunaJobSourceTest` you passed the WireMock URL to your own Adzuna client by hand. Here Spring AI builds its client from properties, so the URL has to get into the Spring configuration.
+- **`@DynamicPropertySource`** does that, as it did for Adzuna in guide 02's evals. It adds properties whose values are only known at runtime (WireMock's port) before the application context starts, and they win over `application-test.yml`. The test also sets its own key and model name, so it can check they arrive.
 - **The stubbed response** is a complete chat completion, including `id`, `object`, `created` and `model`. Real servers always send these. OpenAI's Java SDK, underneath Spring AI, is strict about it: leave one out and you get `OpenAIInvalidDataException: 'id' is not set`. Keep that in mind whenever you hand-write a fake response.
 - **The verification** checks the request: the bearer token, the model name, the system message first, the user's text, and the tool definition. This is what proves your *configuration*, not just your code, produces a request Ollama and OpenAI accept.
 
@@ -518,10 +518,10 @@ Run the whole suite now. In IntelliJ, right-click `src/test/java` → **Run 'All
 (In PowerShell, `.\mvnw test`.)
 
 ```
-[INFO] Tests run: 85, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 94, Failures: 0, Errors: 0, Skipped: 0
 ```
 
-84 from guide 05, minus the 3 in the deleted `OpenAiCompatibleClientTest`, plus 4 new ones. Look at what *didn't* change: `AgentLoopTest`, `ToolExecutorTest`, `ToolPoliciesTest`, `AgentFlowTest`, `DailyRunTest` and the rest all run the agent through `ScriptedChatModel`, and none of them was touched.
+93 from guide 05, minus the 3 in the deleted `OpenAiCompatibleClientTest`, plus 4 new ones. Look at what *didn't* change: `AgentLoopTest`, `ToolExecutorTest`, `ToolPoliciesTest`, `AgentFlowTest`, `DailyRunTest` and the rest all run the agent through `ScriptedChatModel`, and none of them was touched.
 
 ### 5. Generate the tool schemas with `@ToolParam`
 
@@ -820,10 +820,10 @@ These are plain unit tests: no Spring context. `schema.at(...)` takes a JSON Poi
 ```
 
 ```
-[INFO] Tests run: 88, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 97, Failures: 0, Errors: 0, Skipped: 0
 ```
 
-(85 from the steps, plus 3 from the exercises.) That's guide 05's 84, minus the 3 in `OpenAiCompatibleClientTest`, plus 3 in `SpringAiChatModelClientTest`, 1 in `SpringAiWireTest` and 3 in `GeneratedSchemaTest`. The 3 evals in `AgentEvalTest` are still excluded from the normal build.
+(94 from the steps, plus 3 from the exercises.) That's guide 05's 93 (with every exercise so far), minus the 3 in `OpenAiCompatibleClientTest`, plus 3 in `SpringAiChatModelClientTest`, 1 in `SpringAiWireTest` and 3 in `GeneratedSchemaTest`. The 3 evals in `AgentEvalTest` are still excluded from the normal build.
 
 New files since guide 05:
 

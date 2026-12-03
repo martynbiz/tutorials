@@ -63,10 +63,10 @@ Each tool decides what "stale" means for itself, through a new `staleReason` met
 
 In guide 04 the model learnt your decision from the tool result. Now the tool result was "waiting for the user", and it was sent hours ago. That tool call has been answered, and you can't go back and change the answer.
 
-So when you decide, the app adds a **system message** to the stored conversation:
+So when you decide, the app adds a **system message** to the stored conversation. This one is from a run of the flow test in step 17, which searches the saved Adzuna adverts from guide 02's evals:
 
 ```
-[Update from the app] Your request 12 (Shortlist "Senior Java Developer" at Clydeside Health Tech (Glasgow, £55,000 to £65,000). Match 85%: ...) was rejected by the user. Too far to commute
+[Update from the app] Your request 1 (Shortlist "Senior Java Developer" at Clydeside Health Tech (Glasgow, Scotland, £55,000 to £65,000). Match 85%: Spring Boot, hybrid) was rejected by the user. Too far to commute
 ```
 
 The next time you send a message in that conversation, the model sees this note in its history, and the system prompt tells it what such notes mean. It learns from the rejection as before, only later.
@@ -83,7 +83,7 @@ But you can't send a whole conversation to the model forever. Guide 01 explained
 Two details make the window work:
 
 1. **It must start at one of your messages.** Otherwise it could begin halfway through a turn, with a tool result whose tool call has been cut off. The chat API rejects a tool result that doesn't follow the assistant message that asked for it. So the service drops messages from the front of the window until the first one is a user message.
-2. **Big tool results are stored small.** A search returns ten summaries with snippets, and an advert can run to thousands of words. The model needs all of it in the turn it asked for it, but a week later it only needs to know that it searched and what it found. So a tool can provide a shorter version for the history, `compactForHistory`: `[search_jobs found 3: #1 Senior Java Developer (Clydeside Health Tech, £55,000 to £65,000); ...]`. **The model sees the full result in the turn it's produced; the history keeps the short version.**
+2. **Big tool results are stored small.** A search returns ten summaries with snippets, and an advert can run to thousands of words. The model needs all of it in the turn it asked for it, but a week later it only needs to know that it searched and what it found. So a tool can provide a shorter version for the history, `compactForHistory`. From the same test run: `[search_jobs found 6: #1 Senior Java Developer (Clydeside Health Tech, £55,000 to £65,000); #2 Java Developer (Northbet Gaming, £60,000 to £70,000); ...]`. **The model sees the full result in the turn it's produced; the history keeps the short version.**
 
 > **Sidebar: summarising old turns.** A window drops old messages completely. Another approach is to ask the model to summarise the older part of the conversation, and send the summary instead ("Earlier, the user rejected two jobs as too far away..."). It keeps more meaning in fewer tokens, but costs an extra model call, and a summary can quietly lose or distort things. This app doesn't need it: what really matters (your shortlist and your rejections, with reasons) is stored in `tracked_job`, and `search_jobs` shows it to the model on every search. Keep important facts as data, not as conversation.
 
@@ -420,10 +420,16 @@ There's a trap here. Not every result of `search_jobs` is a `Result`. When the m
 
 Both places that compact a result (the conversation service in step 4, and the agent loop in step 8) check it first.
 
-`SearchJobsToolTest` builds the tool by hand, so give it a mapper:
+`SearchJobsToolTest` builds the tool by hand, so give it a mapper (import `tools.jackson.databind.json.JsonMapper`):
 
 ```java
         return new SearchJobsTool(service, trackedJobs, JsonMapper.builder().build());
+```
+
+So does guide 02's Exercise 1 test, `SearchJobsToolAdzunaTest`, if you kept it. Same import:
+
+```java
+        var tool = new SearchJobsTool(service, trackedJobs, JsonMapper.builder().build());
 ```
 
 ### 4. The conversation service
@@ -702,10 +708,10 @@ Run the tests:
 ```
 
 ```
-[INFO] Tests run: 70, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 79, Failures: 0, Errors: 0, Skipped: 0
 ```
 
-(In PowerShell, type `.\mvnw test`.) Guide 04's 66, plus these 4.
+(In PowerShell, type `.\mvnw test`.) Guide 04's 75 (with the exercises from guides 02 to 04), plus these 4.
 
 ## Part B: Events and the approval queue
 
@@ -1146,7 +1152,7 @@ Five test classes call methods whose signatures changed. Each change is mechanic
 
 - **`AgentEvalTest`** (not run by `./mvnw test`, but it must still compile): `return agent.run(0, conversation);`.
 
-Run the tests: still 70, all green. Nothing behaves differently yet.
+Run the tests: still 79, all green. Nothing behaves differently yet.
 
 ### 9. The pending action
 
@@ -1484,7 +1490,7 @@ Finally, tell the model about these notes. In `SystemPrompt`, the paragraph abou
 
 > **Simplification:** two approvals of the same action at the same moment could both see `PENDING` and both run the tool. The page prevents it by disabling the buttons on the first click, and for a shortlist the unique constraint on `tracked_job.job_id` stops the same job being saved twice. A system with several users would lock the row while deciding (`SELECT ... FOR UPDATE`), or add a `@Version` column.
 
-The queue is tested through the HTTP API in step 17, because that's how it's used. Run the tests now: 70, still green. The app starts with `QueueApprovalGate` in place of the old gate.
+The queue is tested through the HTTP API in step 17, because that's how it's used. Run the tests now: 79, still green. The app starts with `QueueApprovalGate` in place of the old gate.
 
 ## Part C: The API, the event stream and the page
 
@@ -2444,14 +2450,18 @@ import com.example.jobagent.testing.MutableClock;
 import com.example.jobagent.testing.ScriptedChatModel;
 import com.example.jobagent.tracking.TrackedJobRepository;
 import com.example.jobagent.tracking.TrackingStatus;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
@@ -2460,10 +2470,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Executor;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The whole web flow, with a scripted model: chat, a proposal is queued, a person decides later.
+ * Adzuna is played by WireMock, with the evals' saved adverts, so the search finds jobs.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -2484,6 +2499,18 @@ class AgentFlowTest {
     static ChatModelClient chatModelClient() { return MODEL; }
     static Clock clock() { return CLOCK; }
     static Executor agentExecutor() { return Runnable::run; }
+
+    @RegisterExtension
+    static WireMockExtension adzuna = WireMockExtension.newInstance()
+            .options(wireMockConfig().dynamicPort().usingFilesUnderClasspath("wiremock"))
+            .build();
+
+    @DynamicPropertySource
+    static void adzunaIsWireMock(DynamicPropertyRegistry registry) {
+        registry.add("adzuna.base-url", adzuna::baseUrl);
+        registry.add("adzuna.app-id", () -> "test");
+        registry.add("adzuna.app-key", () -> "test");
+    }
 
     @Autowired
     MockMvcTester mvc;
@@ -2507,6 +2534,13 @@ class AgentFlowTest {
         conversations.deleteAll();
         trackedJobs.deleteAll();
         jobs.deleteAll();
+    }
+
+    @BeforeEach
+    void adzunaReturnsTheEvalJobs() {
+        adzuna.stubFor(get(urlPathEqualTo("/jobs/gb/search/1"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBodyFile("adzuna/eval-jobs.json")));
     }
 
     long newConversation() {
@@ -2666,6 +2700,8 @@ The last one matters. With the real virtual-thread executor, the test would have
 
 The replacements are `static` fields because the factory methods are static. Spring caches the application context between test classes with the same configuration, and every test in the class shares one model and one clock, which is why `cleanSlate` resets both and empties the tables (children before parents, because of the foreign keys). The class isn't `@Transactional`: the agent's own transactions must really commit, as they do in the running app.
 
+**Adzuna is played by WireMock**, as in guide 02's evals. The search has to find jobs, but the test profile switches Adzuna off and points it where nothing listens, so no test can reach the real site. `@DynamicPropertySource` points `adzuna.base-url` at WireMock's random port and sets a dummy key, which switches Adzuna on for this class only. Before each test, `adzunaReturnsTheEvalJobs` answers every search with the evals' saved adverts, `adzuna/eval-jobs.json`. So the search always stores the same jobs, and the first is the Senior Java Developer at Clydeside Health Tech. (Changing properties gives the class an application context of its own, rather than one shared with other test classes.)
+
 **`chatUntilAProposal`** is the scripted chat. The model searches, then shortlists the first job found, then replies. `thenCallsLazily` reads the job's id from the database at the moment the model is "called" for the second time, after the search has stored the jobs. (The request is built first and only sent at `exchange()`, which is why the rest of the script can be added in between.)
 
 What each test proves:
@@ -2737,14 +2773,14 @@ Run the tests:
 ```
 
 ```
-[INFO] Tests run: 81, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 90, Failures: 0, Errors: 0, Skipped: 0
 ```
 
-70 after Parts A and B, plus 10 from `AgentFlowTest` and 1 from `SseHubTest`.
+79 after Parts A and B, plus 10 from `AgentFlowTest` and 1 from `SseHubTest`.
 
 ### 19. Try it
 
-You need Ollama running with `qwen3:8b`, as in guide 01.
+You need Ollama running with `qwen3:8b`, as in guide 01, and your Adzuna keys set, as in guide 02.
 
 **In IntelliJ:** run `JobSearchAgentApplication`. If your run configuration still has the console arguments from guide 04 (`--jobagent.console.enabled=true --spring.main.web-application-type=none`), **remove them**: with them, there's no web server, and approvals go to the console instead of the queue. **In a terminal:**
 
@@ -2758,14 +2794,14 @@ Open **http://localhost:8080**.
 
    ```
    → search_jobs {"keywords": "java", "location": "Glasgow"}
-   ← [search_jobs found 3: #1 Senior Java Developer (Clydeside Health Tech, £55,000 to £65,000); #3 ...]
+   ← [search_jobs found 3: #1 ...; #2 ...; #3 ...]
    → get_job_details {"jobId": 1}
-   ← [get_job_details: read the full advert for #1 Senior Java Developer at Clydeside Health Tech]
+   ← [get_job_details: read the full advert for #1 ...]
    → shortlist_job {"jobId": 1, "matchScore": 85, "whyThisJob": "..."}
    ← {"waitingForUser":true,"pendingActionId":1,"note":"Saved for the user to approve later. ..."}
    ```
 
-   followed by a reply saying there's a proposal waiting for you. What the model actually does varies from run to run, and a local model can take a minute.
+   followed by a reply saying there's a proposal waiting for you. What the model actually does varies from run to run, the jobs are whatever Adzuna has today, and a local model can take a minute.
 
 2. Proposals appear on the right, under **Waiting for you**. Each shows the description from `describe`.
    - **Approve** one. It disappears from the panel, and an "[Update from the app]" note appears in the conversation.
@@ -2893,14 +2929,23 @@ import com.example.jobagent.event.AgentEvent;
 import com.example.jobagent.job.JobRepository;
 import com.example.jobagent.llm.ChatModelClient;
 import com.example.jobagent.testing.ScriptedChatModel;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties = "jobagent.daily-run.enabled=true")
@@ -2915,6 +2960,18 @@ class DailyRunTest {
 
     static ChatModelClient chatModelClient() { return MODEL; }
 
+    @RegisterExtension
+    static WireMockExtension adzuna = WireMockExtension.newInstance()
+            .options(wireMockConfig().dynamicPort().usingFilesUnderClasspath("wiremock"))
+            .build();
+
+    @DynamicPropertySource
+    static void adzunaIsWireMock(DynamicPropertyRegistry registry) {
+        registry.add("adzuna.base-url", adzuna::baseUrl);
+        registry.add("adzuna.app-id", () -> "test");
+        registry.add("adzuna.app-key", () -> "test");
+    }
+
     @Autowired
     DailyRun dailyRun;
     @Autowired
@@ -2923,6 +2980,13 @@ class DailyRunTest {
     PendingActionRepository pendingActions;
     @Autowired
     ApplicationEvents events;
+
+    @BeforeEach
+    void adzunaReturnsTheEvalJobs() {
+        adzuna.stubFor(get(urlPathEqualTo("/jobs/gb/search/1"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json")
+                        .withBodyFile("adzuna/eval-jobs.json")));
+    }
 
     @Test
     void searchesProposesAndLeavesTheProposalsForLater() {
@@ -2947,11 +3011,12 @@ class DailyRunTest {
 
 - **`properties = "jobagent.daily-run.enabled=true"`** switches the run on for this test's context only, so the `DailyRun` bean exists to be injected.
 - **The test calls `run()` itself.** Nobody wants a test that waits until 7 a.m. The schedule is Spring's job; the test checks what a run does.
+- **Adzuna is played by WireMock**, set up as in `AgentFlowTest`, so the run's search finds the evals' saved adverts and has a job to propose.
 - **`thenCallsLazily`** again, because the job's id exists only once the search has stored it.
 - **`@RecordApplicationEvents`** makes Spring record every application event published during the test, and **`ApplicationEvents`** lets you query them by type. Here it finds the `DailyRunFinished` event, which says the run left one proposal, and gives the run's conversation id. The test then counts that conversation's pending actions in the database. Counting *all* pending actions would be fragile: every `@SpringBootTest` with the `test` profile shares the same in-memory database, and another test class may have left proposals behind.
 - **`MODEL.request(0).get(1)`** is the first message after the system prompt in the first call to the model: the daily prompt, sent as a user message.
 
-Run the tests: 82.
+Run the tests: 91.
 
 ### 22. Try the daily run
 
@@ -3119,10 +3184,10 @@ class ChatServiceTest {
 ```
 
 ```
-[INFO] Tests run: 84, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 93, Failures: 0, Errors: 0, Skipped: 0
 ```
 
-(82 from the steps: guide 04's 66, plus 4 in `ConversationServiceTest`, 10 in `AgentFlowTest`, 1 in `SseHubTest` and 1 in `DailyRunTest`. Plus 2 from Exercise 2. Exercise 1 adds none.) The evals in `AgentEvalTest` are still excluded, as in guide 02.
+(91 from the steps: guide 04's 75, plus 4 in `ConversationServiceTest`, 10 in `AgentFlowTest`, 1 in `SseHubTest` and 1 in `DailyRunTest`. Plus 2 from Exercise 2. Exercise 1 adds none.) The evals in `AgentEvalTest` are still excluded, as in guide 02.
 
 New files since guide 04:
 
@@ -3178,7 +3243,7 @@ src/test/java/com/example/jobagent/
 
 Deleted: `approval/NobodyHereApprovalGate.java`.
 
-Modified: `AgentLoop.java` (conversation id, events), `SystemPrompt.java` (the "[Update from the app]" sentence), `ApprovalRequest.java` and `Decision.java` (conversation id, summary, `Deferred`), `ConsoleChat.java`, `ConsoleApprovalGate.java`, `Tool.java` (`describe`, `staleReason`, `compactForHistory`), `ToolExecutor.java` (`runApproved`, `reject`, `Deferred`), `SearchJobsTool.java` and `GetJobDetailsTool.java` (compact results), `ShortlistJobTool.java` and `DraftCoverLetterTool.java` (descriptions, staleness), `application.properties`. In the tests: `ScriptedChatModel.java` (`thenCallsLazily`, `reset`), `AgentLoopTest.java`, `ToolExecutorTest.java`, `ToolPoliciesTest.java`, `ConsoleApprovalGateTest.java`, `SearchJobsToolTest.java`, `AgentEvalTest.java`.
+Modified: `AgentLoop.java` (conversation id, events), `SystemPrompt.java` (the "[Update from the app]" sentence), `ApprovalRequest.java` and `Decision.java` (conversation id, summary, `Deferred`), `ConsoleChat.java`, `ConsoleApprovalGate.java`, `Tool.java` (`describe`, `staleReason`, `compactForHistory`), `ToolExecutor.java` (`runApproved`, `reject`, `Deferred`), `SearchJobsTool.java` and `GetJobDetailsTool.java` (compact results), `ShortlistJobTool.java` and `DraftCoverLetterTool.java` (descriptions, staleness), `application.properties`. In the tests: `ScriptedChatModel.java` (`thenCallsLazily`, `reset`), `AgentLoopTest.java`, `ToolExecutorTest.java`, `ToolPoliciesTest.java`, `ConsoleApprovalGateTest.java`, `SearchJobsToolTest.java`, `SearchJobsToolAdzunaTest.java` (if you kept it), `AgentEvalTest.java`.
 
 ---
 

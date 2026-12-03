@@ -1331,7 +1331,7 @@ job-search-agent/
 ## Common errors
 
 **`I/O error on POST request for "http://localhost:11434/v1/chat/completions": Connection refused`**
-Ollama isn't running. Start it (open the Ollama app, or `ollama serve` in a terminal) and check with `ollama list`. The chat ends when this happens, because nothing catches the exception yet: start it again once Ollama is up.
+Ollama isn't running. Start it (open the Ollama app, or `ollama serve` in a terminal) and check with `ollama list`. The chat ends when this happens, because nothing catches the exception yet (guide 02 adds a `catch` so the chat survives): start it again once Ollama is up.
 
 **`404 Not Found` on `POST .../chat/completions`, from Ollama**
 The model named in `llm.model` hasn't been downloaded, or the name is spelled differently. Run `ollama list` and compare. `ollama pull qwen3:8b` fixes it.
@@ -1339,8 +1339,8 @@ The model named in `llm.model` hasn't been downloaded, or the name is spelled di
 **`I/O error on POST request ... EOF reached while reading` (or a message mentioning `RST_STREAM`) in `OpenAiCompatibleClientTest`**
 The JDK `HttpClient` tried to upgrade the plain `http://` connection to HTTP/2, and WireMock refused. Check the client builds its `HttpClient` with `.version(HttpClient.Version.HTTP_1_1)`.
 
-**`I/O error on POST request ... request timed out`**
-The model took longer than `llm.timeout` to reply. A local model on a CPU can be slow, especially on the first request, when it loads into memory. Try the request again, or raise `llm.timeout`.
+**`I/O error on POST request ... Request cancelled`**
+The model took longer than `llm.timeout` to reply, and the client gave up. A local model on a CPU can be slow, especially on the first request, when it loads into memory. Run `ollama ps` while the model is loaded: `100% CPU` in the `PROCESSOR` column means no GPU is helping. Try the request again, or raise the timeout by adding `--llm.timeout=5m` to the run configuration's program arguments.
 
 **`Binding to target ... CandidateProfile failed` with `Property: profile.keywords ... must not be empty`**
 There's no `profile.yml` where the app is running, or it has no `keywords`. Copy `profile.example.yml` to `profile.yml` in the project root, and check the run configuration's working directory is the project folder.

@@ -4,7 +4,7 @@
 
 This appendix is a reference, not a lesson. There are no exercises. It shows where the app was built to be extended, works through two real extensions (a new tool and an email digest), and ends with checklists you can follow for your own.
 
-The code here follows on from [guide 06](06-refactoring-to-spring-ai.md). Both worked examples are in the reference code, and with them in place the build has **95 tests**.
+The code here follows on from [guide 06](06-refactoring-to-spring-ai.md). Both worked examples are in the reference code, and with them in place the build has **104 tests** (if you did every guide's exercises).
 
 ## What you'll find here
 
@@ -146,7 +146,7 @@ Going through it piece by piece:
 - **The `Arguments` record** becomes the tool's JSON Schema. Spring AI's `JsonSchemaGenerator` reads each `@ToolParam`, so the model sees a description for `jobIdA` and `jobIdB`. `required` defaults to `true`, so both are required in the schema. "from search_jobs" tells the model where valid ids come from.
 - **`@NotNull` and boxed `Long`** are the same pattern as every other tool since [guide 02](02-tools-and-the-agent-loop.md). If the model leaves an id out, validation sends back "jobIdA must not be null" instead of a cryptic Jackson error, and the model can try again. Bean Validation constraints don't appear in the generated schema, but they're still enforced.
 - **Errors are exceptions with a message written for the model.** Comparing a job with itself, or an id that doesn't exist, throws `IllegalArgumentException`. The executor turns that into a tool result the model can read and recover from, as it does for `get_job_details`.
-- **Java does the arithmetic.** `topSalaryDifference` is `null` when either salary isn't stated, rather than a number that pretends to be known. That includes Adzuna's predicted salaries, which [guide 03](03-real-job-sources.md) treats as unstated.
+- **Java does the arithmetic.** `topSalaryDifference` is `null` when either salary isn't stated, rather than a number that pretends to be known. That includes Adzuna's predicted salaries, which [guide 02](02-tools-and-the-agent-loop.md) treats as unstated.
 - **`@Transactional(readOnly = true)`** keeps both lookups in one read-only transaction, as the other read-only tools do.
 
 ### Keeping history small
@@ -605,7 +605,7 @@ spring.mail.properties.mail.smtp.auth=true
 spring.mail.properties.mail.smtp.starttls.enable=true
 ```
 
-Set `MAIL_USERNAME` and `MAIL_PASSWORD` as environment variables, in the **Environment variables** field of IntelliJ's run configuration, or in your terminal, the same way as the Adzuna key in guide 03. **Never put the password itself in a file you commit.** Many providers want an app-specific password or token rather than your normal login password, and some only accept mail whose From address matches the account you log in with. Host, port, security and password rules all differ between providers, so check your provider's SMTP documentation.
+Set `MAIL_USERNAME` and `MAIL_PASSWORD` as environment variables, in the **Environment variables** field of IntelliJ's run configuration, or in your terminal, the same way as the Adzuna key in guide 02. **Never put the password itself in a file you commit.** Many providers want an app-specific password or token rather than your normal login password, and some only accept mail whose From address matches the account you log in with. Host, port, security and password rules all differ between providers, so check your provider's SMTP documentation.
 
 Where to put these lines is up to you. `application.properties` is committed, so there it must only ever hold the `${…}` placeholders. Because `profile.yml` is imported as ordinary Spring configuration, the same keys also work there (in YAML form) if you'd rather keep all your mail settings out of the repository.
 
@@ -631,10 +631,10 @@ Either the daily run isn't enabled, or it ran and made no proposals, in which ca
 ```
 
 ```
-[INFO] Tests run: 95, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 104, Failures: 0, Errors: 0, Skipped: 0
 ```
 
-That's the 88 from guide 06 plus 7 new ones: 4 in `CompareJobsToolTest`, 2 in `DailyDigestTest` and 1 in `EmailNotifierTest`. (The evals are still excluded, as before.)
+That's the 97 from guide 06 plus 7 new ones: 4 in `CompareJobsToolTest`, 2 in `DailyDigestTest` and 1 in `EmailNotifierTest`. (The evals are still excluded, as before.)
 
 New files since guide 06:
 
@@ -688,7 +688,7 @@ Modified: `pom.xml` (`spring-boot-starter-mail`), `profile.example.yml` (the com
 - [ ] **One class** in `source/` (its own package if it needs DTOs), a `@Component` implementing `JobSource`.
 - [ ] **`name()`**: short and stable. It's stored with every job, so changing it later orphans old rows.
 - [ ] **`enabled()`**: return `false` when the source isn't configured (no key, no URL). The key comes from an environment variable, never a committed file.
-- [ ] **`@Order`**: sources are asked in order and the first to list a job wins its duplicates. Adzuna is `@Order(1)`, jobs.ac.uk `@Order(2)`, the fixture `Ordered.LOWEST_PRECEDENCE`. Put better data first.
+- [ ] **`@Order`**: sources are asked in order and the first to list a job wins its duplicates. Adzuna is `@Order(1)`, jobs.ac.uk `@Order(2)`, Reed (guide 3's exercise) `@Order(3)`. Put better data first.
 - [ ] **Return an empty list for "no results"**, never throw. `JobSearchService` treats an exception as "this source is down" and reports it to the model as a failed source.
 - [ ] **Map carefully into `JobPosting`**: unknown company or location as `JobPosting.UNKNOWN`, and a salary the site *guessed* as unstated, so hard filters stay honest.
 - [ ] **A WireMock test** with recorded responses as body files under `src/test/resources/wiremock/__files/…` and `usingFilesUnderClasspath("wiremock")` (without `__files`, WireMock says "Not found in blob store"). Check the request you send, not only the parsing.
