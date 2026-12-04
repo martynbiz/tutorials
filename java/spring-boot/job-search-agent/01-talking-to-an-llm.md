@@ -1397,13 +1397,6 @@ The model keeps nothing between requests, so the application must send the whole
 </details>
 
 <details>
-<summary>"How would you unit-test code that calls an LLM?"</summary>
-
-Split it in two. The HTTP client is tested against a fake server such as WireMock with fixed responses: check the request body, the headers, and how replies, tool calls and errors are parsed. Everything that *uses* the model depends on an interface, so its tests use a scripted fake that returns exactly the replies each test needs. Those tests are fast, offline and deterministic. Separately, a small number of behavioural evaluations run against the real model, outside the normal build, and check properties of its behaviour rather than exact text.
-
-</details>
-
-<details>
 <summary>"When would you run a model locally rather than use a hosted API?"</summary>
 
 When data must not leave your infrastructure, when you want no per-request cost, or when you need to work offline. The trade-offs are hardware (memory and ideally a GPU), slower responses on ordinary machines, and lower quality from smaller models, especially for multi-step reasoning and tool calling. Using an OpenAI-compatible API on both sides keeps the choice open: the same code can switch between them by configuration, and you can compare them on the same task.

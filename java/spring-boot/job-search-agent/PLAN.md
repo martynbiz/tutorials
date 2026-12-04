@@ -44,7 +44,7 @@ Prerequisites are the same as the banking series. Spring basics are not taught.
 
 - **`JobSource` interface from guide 2.** `search_jobs` asks every source in Java.
 - **Adzuna API is the first source** (free key, UK coverage, salary data, location and radius search). It's built in guide 2 the way you'd build a real REST client, in this order:
-  1. Try the API by hand with an IntelliJ `.http` file, and save real responses.
+  1. Try the API by hand with `curl`, and save real responses.
   2. Define the app's own `JobQuery`, `JobPosting` and `JobSource`, so Adzuna's JSON shape stays inside the adapter.
   3. Add `@ConfigurationProperties` filled from environment variables, so a missing key switches the source off. Add connect and read timeouts.
   4. Write WireMock tests from the saved responses, plus the edge cases: no results, a missing or predicted salary, 401, 429 and 500, and a timeout.
@@ -147,7 +147,7 @@ Guides 2 and 3 were first built around a fixture file. Guide 2 built `FixtureJob
     - **`JobSearchService` arrives in guide 2, without storage.** It builds the query, asks every enabled source, catches failures and applies the hard filters. Its `Outcome` holds `JobPosting`s. Guide 3 adds deduplication, storage, `@Transactional` and a `Clock`, and `Outcome` changes to hold `Job`s.
     - **`AdzunaJobSource` has connect and read timeouts** (`adzuna.timeout=10s`), with HTTP/1.1 as in guide 1. `AdzunaProperties` gains a `timeout`. The original guide 3 had neither.
     - **`application-test.yml` switches Adzuna off** and points it at `http://localhost:1`, so a key in the environment can't reach a test.
-    - **The step 1 call uses an IntelliJ `.http` file**, `http/adzuna.http`, with the key in `http/http-client.private.env.json`, which is git-ignored. A `curl` alternative is given too.
+    - **The step 1 call uses `curl`** (`curl.exe` in PowerShell), with the key in `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`, the same variables step 12 uses. Changed 2026-12-03: it used IntelliJ's HTTP Client (`http/adzuna.http`, plus a git-ignored `http/http-client.private.env.json`). That was dropped at the user's request, because it added steps for little gain and the free IntelliJ edition is enough for the series. The reference repo's `.gitignore` still has the `http-client.private.env.json` line. It's harmless, and removing it would mean re-tagging `guide-02` to `guide-06`.
     - **`TestProfiles` and `HardFiltersTest`** move from the original guide 3 into guide 2.
     - **The evals' Adzuna data**, `adzuna/eval-jobs.json`, has eight adverts. They include the recruitment agency, a role below the floor, a predicted salary and the **GreenGrid prompt injection** that guide 4 relies on.
     - **Fixed from the original guide 2:** step 8 (now 12) said to replace "the three lines" in `ConsoleChat`, but it's four, which the reference rebuild found.
@@ -157,7 +157,7 @@ Guides 2 and 3 were first built around a fixture file. Guide 2 built `FixtureJob
 - **R2. [x] Rebuild guide 3.** It ends at the same code as the original guide 3, minus `FixtureJobSource`, `fixtures/jobs.json`, `FakeJobSource` and the `jobagent.sources.fixture.*` settings.
   - **Verify:** guide 4's starting point is unchanged, and guides 4–6 don't refer to anything removed. When this was planned, only guides 2 and 3 and the README referred to the fixture or the fake source.
   - **Built (2026-12-02). Ticked 2026-12-03, once R4 showed guides 4–6 work on it.**
-    - **Guide:** rewritten as "Remembering Jobs, and a Second Source". The file name `03-real-job-sources.md` is kept so links don't break. It's about 2,190 lines, down from 2,730, with no fixture left.
+    - **Guide:** rewritten as "Remembering Jobs, and a Second Source". The file name `03-real-job-sources.md` was kept at first so links wouldn't break. Renamed 2026-12-04 to `03-remembering-jobs-and-a-second-source.md` to match the title, since guide 2 now introduces the first real source. It's about 2,190 lines, down from 2,730, with no fixture left.
     - **Steps:**
       1. the database
       2. the tables
@@ -284,5 +284,5 @@ A reference rather than a lesson.
 - **Adzuna sign-up adds friction in guide 2.** The guide makes clear that every test runs without a key, and only the live run needs one.
 - **8B models call tools unreliably.** Argument validation and retries are core content, not polish.
 - **Context window on Ollama:** job descriptions are long, so the trimming has to work in practice.
-- **Adzuna API:** no public rate-limit numbers (shown in your account). The `distance` unit (km assumed) couldn't be confirmed from the docs; the guide tells readers to check.
+- **Adzuna API:** no public rate-limit numbers (shown in your account). The `distance` unit is kilometres, confirmed in the interactive docs (developer.adzuna.com/activedocs, checked 2026-12-03). The docs also confirm `salary_is_predicted` is the string "0" or "1", and that `description` is cut at 500 characters.
 - **Behavioural evals are flaky by nature.** They use a 4-of-5 pass rule and are excluded from the normal build.

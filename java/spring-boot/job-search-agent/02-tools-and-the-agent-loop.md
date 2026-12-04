@@ -150,7 +150,7 @@ So `search_jobs` returns **summaries**: title, company, location, salary, date a
 
 The agent's first jobs come from **Adzuna**, a job search engine with a free API and good UK coverage. Calling another company's API is one of the most common jobs in backend work, and there's a well-worn order for doing it:
 
-1. **Try it by hand first.** Read the docs, then make a few real calls from an HTTP client and **save the responses**. Docs are often incomplete or out of date; a real response isn't.
+1. **Try it by hand first.** Read the docs, then make a few real calls from the command line, with a tool such as `curl`, and **save the responses**. Docs are often incomplete or out of date; a real response isn't.
 2. **Decide on your own types.** What does *your* app need? Here, a job advert and a search. Define those in your own words.
 3. **Add configuration and secrets**: the base URL, the key, a timeout. Keys come from the environment, never from a committed file.
 4. **Write tests against a fake server**, using the saved responses, plus the cases you can't easily get from the real API: a bad key, no results, a slow answer.
@@ -206,48 +206,31 @@ They share the habits you'll build here:
 
 ### 1. Try the Adzuna API by hand
 
-**Get a key.** Sign up at [developer.adzuna.com](https://developer.adzuna.com). Your dashboard shows an **app id** and an **app key**. Two things to read while you're there:
+**Get a key.** Sign up at [developer.adzuna.com](https://developer.adzuna.com). Your dashboard shows an **app id** and an **app key**. Three things to read while you're there:
 
+- **The interactive docs** ([developer.adzuna.com/activedocs](https://developer.adzuna.com/activedocs)). They list every parameter of the search endpoint and every field of a job, with a description of each. Open **`/jobs/{country}/search/{page}`** and keep the page handy: the next steps use `what`, `where`, `distance`, `salary_min`, `max_days_old` and `results_per_page`, and the response fields below.
 - **The terms.** Using the API for your own job search is allowed. Wherever listings are *displayed*, the terms require an "Adzuna" attribution link. The console in this guide is only for you; guide 05's web page includes the link.
 - **The limits.** The free tier is for evaluating the API. Its limits are shown in your account, not published; check them there. One search by the agent is one API call, and a chatty model may search several times per question.
 
 No key yet? Read this step, and carry on with step 2. Nothing else before step 12 needs one.
 
-**Make a call.** IntelliJ's HTTP Client runs requests written in a `.http` file. Create `http/adzuna.http` in the project root:
-
-```http
-### Search Adzuna for Java jobs in Glasgow
-GET https://api.adzuna.com/v1/api/jobs/gb/search/1?app_id={{appId}}&app_key={{appKey}}&what=java&where=Glasgow&results_per_page=3&content-type=application/json
-Accept: application/json
-```
-
-`{{appId}}` and `{{appKey}}` are variables. Their values go in `http/http-client.private.env.json`, a file IntelliJ reads for exactly this purpose:
-
-```json
-{
-  "dev": {
-    "appId": "your-app-id",
-    "appKey": "your-app-key"
-  }
-}
-```
-
-The word "private" is a convention, not protection. Keep the file out of git by adding a line to `.gitignore`:
-
-```
-### Your Adzuna key for the HTTP Client (never commit it) ###
-http-client.private.env.json
-```
-
-Open `adzuna.http`, choose the `dev` environment at the top of the editor, and click the green arrow next to the request.
-
-**Terminal alternative:** put the key in environment variables and use `curl` (`curl.exe` in PowerShell):
+**Make a call.** Open a terminal and put the app id and key in two environment variables. The command then refers to the variables, not the key, so you can copy it, keep it in notes or paste it into a question without giving the key away. Step 12 uses the same two variables to switch Adzuna on in the app.
 
 ```bash
+export ADZUNA_APP_ID=your-app-id
+export ADZUNA_APP_KEY=your-app-key
 curl "https://api.adzuna.com/v1/api/jobs/gb/search/1?app_id=$ADZUNA_APP_ID&app_key=$ADZUNA_APP_KEY&what=java&where=Glasgow&results_per_page=3&content-type=application/json"
 ```
 
-In PowerShell the variables are `$env:ADZUNA_APP_ID` and `$env:ADZUNA_APP_KEY`.
+In PowerShell:
+
+```powershell
+$env:ADZUNA_APP_ID="your-app-id"
+$env:ADZUNA_APP_KEY="your-app-key"
+curl.exe "https://api.adzuna.com/v1/api/jobs/gb/search/1?app_id=$env:ADZUNA_APP_ID&app_key=$env:ADZUNA_APP_KEY&what=java&where=Glasgow&results_per_page=3&content-type=application/json"
+```
+
+Type `curl.exe`, not `curl`: in Windows PowerShell, `curl` is another name for `Invoke-WebRequest`, which works differently. The variables last until you close the terminal.
 
 **Read the response.** It looks like this (trimmed, with made-up values):
 
@@ -280,7 +263,7 @@ Things to notice, because the code has to handle each one:
 - **Not every salary is yearly.** A contract may give its day rate as both `salary_min` and `salary_max` (`300`). Nothing in the response says which it is.
 - **There are many more fields** than shown here (`__CLASS__`, `category`, `contract_type` …). You'll ignore them.
 
-Try a search with nonsense keywords, and one with a wrong key, to see what "no results" and "unauthorised" look like. Then save a response you like: you'll use one like it as test data in step 4. This guide's tests use a saved response with made-up values, shown in full in step 4, so that your tests and the guide's agree.
+Try a search with nonsense keywords, and one with a wrong key, to see what "no results" and "unauthorised" look like. Then save a response you like by adding `-o adzuna-java-glasgow.json` to the `curl` command: you'll use one like it as test data in step 4. This guide's tests use a saved response with made-up values, shown in full in step 4, so that your tests and the guide's agree.
 
 ### 2. Your own types
 
@@ -669,7 +652,7 @@ class AdzunaJobSourceTest {
 - **`usingFilesUnderClasspath("wiremock")`** points WireMock at `src/test/resources/wiremock`, and `withBodyFile("adzuna/…")` reads `wiremock/__files/adzuna/…`. The `__files` part is added for you.
 - **`dynamicPort()`** picks a free port, and `adzuna.baseUrl()` tells the source where it is.
 - **The timeout is 2 seconds in tests**, so `aSlowAnswerTimesOut` (a 5-second delay) fails fast instead of waiting 10 seconds.
-- **`sendsTheQueryAsAdzunaExpectsIt`** pins down every query parameter. `distance` is 40 because Adzuna takes kilometres and 25 miles is about 40 km. **Confirm the unit in Adzuna's interactive docs** ([developer.adzuna.com/docs/search](https://developer.adzuna.com/docs/search)) before you rely on it: it couldn't be checked while this guide was written. If the docs say miles, change this test first, then the code.
+- **`sendsTheQueryAsAdzunaExpectsIt`** pins down every query parameter. `distance` is 40 because Adzuna takes kilometres and 25 miles is about 40 km. The [interactive docs](https://developer.adzuna.com/activedocs) give it in kilometres from the centre of `where`, with a default of 5 km. A unit mix-up like this is exactly what a test that pins every parameter catches.
 - **`turnsResultsIntoPostings`** compares a whole posting with one `isEqualTo`. Records make this easy: two records are equal when all their components are.
 - **`noResultsIsAnEmptyList`**, **`aBadKeyIsAnError`** and **`aSlowAnswerTimesOut`** are the answers that are hard to get from the real API on demand. `okJson(...)` and `unauthorized()` are WireMock shortcuts for a JSON `200` and a `401`; `withFixedDelay` makes WireMock wait before answering.
 
@@ -2598,8 +2581,6 @@ With an Adzuna key set, you can ask the console for Java jobs, watch the agent c
 New files since guide 01:
 
 ```
-http/
-└── adzuna.http
 src/main/java/com/example/jobagent/
 ├── agent/
 │   └── AgentLoop.java
@@ -2646,9 +2627,7 @@ src/test/resources/
     └── search-java-glasgow.json
 ```
 
-Plus `http/http-client.private.env.json` if you made the call from IntelliJ. It's git-ignored, so it's yours alone.
-
-Modified: `.gitignore` (the private HTTP Client file), `application.properties` (Adzuna settings), `application-test.yml` (Adzuna switched off), `ChatModelClient.java` (tools parameter), `OpenAiCompatibleClient.java` (sends tools), `ChatCompletionRequest.java` (`tools`, `WireTool`, `FunctionDefinition`), `ConsoleChat.java` (uses `AgentLoop`, survives a failed turn), `OpenAiCompatibleClientTest.java`.
+Modified: `application.properties` (Adzuna settings), `application-test.yml` (Adzuna switched off), `ChatModelClient.java` (tools parameter), `OpenAiCompatibleClient.java` (sends tools), `ChatCompletionRequest.java` (`tools`, `WireTool`, `FunctionDefinition`), `ConsoleChat.java` (uses `AgentLoop`, survives a failed turn), `OpenAiCompatibleClientTest.java`.
 
 ---
 
@@ -2752,16 +2731,16 @@ Don't rely on the prompt. Enforce the rule in code, at a point the model can't g
 </details>
 
 <details>
-<summary>"How do you test something as non-deterministic as an LLM agent?"</summary>
+<summary>"How would you unit-test code that calls an LLM?"</summary>
 
-In two layers. Deterministic tests replace the model with a scripted fake, so you can prove the loop, validation, limits and tools behave correctly for any given model output, quickly and on every build. Behavioural evals run the real model and check properties of what it did (which tools it called, what it never did), repeated several times with a pass threshold such as 4 out of 5, because single runs are noisy. Keep the rest of the world fixed while you do it, for example by serving the external API from saved responses, so a change in score means a change in the model or the prompt. Evals are slower and need the model, so they run on purpose, not on every build.
+Split it in two, then add evals. The HTTP client is tested against a fake server such as WireMock with fixed responses: check the request body and headers, and how replies, tool calls and errors are parsed. Everything that *uses* the model depends on an interface, so its tests replace the model with a scripted fake that returns exactly the replies each test needs. That proves the loop, validation, limits and tools behave correctly for any given model output, quickly, offline and on every build. But unit tests can't tell you whether the real model behaves well. Behavioural evals run the real model and check properties of what it did (which tools it called, what it never did), repeated several times with a pass threshold such as 4 out of 5, because single runs are noisy. Keep the rest of the world fixed while you do it, for example by serving the external API from saved responses, so a change in score means a change in the model or the prompt. Evals are slower and need the model, so they run on purpose, not on every build.
 
 </details>
 
 ### Further reading
 
 - [Adzuna API documentation](https://developer.adzuna.com/docs/search): the search endpoint and its parameters
-- [IntelliJ IDEA: HTTP Client](https://www.jetbrains.com/help/idea/http-client-in-product-code-editor.html), including environment files for keeping keys out of `.http` files
+- [Adzuna interactive docs](https://developer.adzuna.com/activedocs): every parameter of each endpoint, and every field of a job
 - [WireMock: stubbing](https://wiremock.org/docs/stubbing/) and [simulating faults](https://wiremock.org/docs/simulating-faults/)
 - [Mockito documentation](https://javadoc.io/doc/org.mockito/mockito-core/latest/org/mockito/Mockito.html): `mock`, `when`, `verify` and argument matchers
 - [OpenAI: Function calling](https://platform.openai.com/docs/guides/function-calling): the wire format this guide uses, which Ollama follows
@@ -2769,4 +2748,4 @@ In two layers. Deterministic tests replace the model with a scripted fake, so yo
 - [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents): when you need an agent loop, and when a simpler workflow will do
 - [Maven Surefire: using JUnit 5 Platform](https://maven.apache.org/surefire/maven-surefire-plugin/examples/junit-platform.html): filtering by tags with `groups` and `excludedGroups`
 
-**Next:** [03: Remembering jobs, and a second source](03-real-job-sources.md). Jobs get stored in a database with ids that never change, the agent learns to read a whole advert, and a second source joins Adzuna behind the same interface.
+**Next:** [03: Remembering jobs, and a second source](03-remembering-jobs-and-a-second-source.md). Jobs get stored in a database with ids that never change, the agent learns to read a whole advert, and a second source joins Adzuna behind the same interface.
